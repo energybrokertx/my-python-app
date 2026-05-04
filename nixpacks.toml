@@ -1,0 +1,5 @@
+[phases.setup]
+nixPkgs = ["chromium", "nss", "nspr", "atk", "cups", "dbus", "expat", "libdrm", "libxkbcommon", "mesa", "libxdamage", "libxrandr", "xorg.libX11", "xorg.libXcomposite", "xorg.libXext", "xorg.libXfixes", "xorg.libXcursor", "xorg.libXi", "xorg.libXtst", "gtk3", "pango", "cairo", "glib", "alsa-lib", "at-spi2-atk", "at-spi2-core"]
+
+[phases.install]
+cmds = ["pip install -r requirements.txt", "playwright install chromium"]
