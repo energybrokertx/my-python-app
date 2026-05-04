@@ -1,7 +1,7 @@
 [build]
-builder = "nixpacks"
+builder = "dockerfile"
 
 [deploy]
-startCommand = "python3.11 energybrokertx_phase3_v2.py"
+startCommand = "python energybrokertx_phase3_v2.py"
 restartPolicyType = "on_failure"
 restartPolicyMaxRetries = 3
