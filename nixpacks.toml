@@ -1,11 +1,11 @@
 [phases.setup]
-nixPkgs = ["python3", "chromium"]
+nixPkgs = ["python311", "python311Packages.pip", "chromium"]
 
 [phases.install]
 cmds = [
-  "pip install -r requirements.txt",
-  "playwright install chromium"
+  "python3.11 -m pip install -r requirements.txt",
+  "python3.11 -m playwright install chromium"
 ]
 
 [start]
-cmd = "python energybrokertx_phase3_v2.py"
+cmd = "python3.11 energybrokertx_phase3_v2.py"

@@ -2,6 +2,6 @@
 builder = "nixpacks"
 
 [deploy]
-startCommand = "python energybrokertx_phase3_v2.py"
+startCommand = "python3.11 energybrokertx_phase3_v2.py"
 restartPolicyType = "on_failure"
 restartPolicyMaxRetries = 3
