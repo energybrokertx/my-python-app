@@ -245,19 +245,22 @@ def run_phase3(lead: dict, classification: dict, draft_id: Optional[str]) -> dic
             context.close()
             browser.close()
 
-    # Step 5: Update Gmail draft
-    if draft_id and result.get("rates") and result.get("pdf_path"):
+    # Step 5: Update Gmail draft with rates even if PDF failed
+    if draft_id and result.get("rates"):
         update_gmail_draft(
             draft_id  = draft_id,
             rates     = result["rates"],
-            pdf_path  = result["pdf_path"],
+            pdf_path  = result.get("pdf_path"),
             lead      = lead,
             broker_fee = broker_fee,
         )
         result["draft_updated"] = True
-
+        if result.get("pdf_path"):
+            log.info("Draft updated with rates and PDF")
+        else:
+            log.info("Draft updated with rates only -- PDF not available")
     elif draft_id and not result.get("rates"):
-        log.warning("No rates scraped -- draft not updated, placeholders remain")
+        log.warning("No rates scraped -- draft not updated")
 
     return result
 
@@ -651,22 +654,51 @@ def create_and_download_proposal(page: Page, lead: dict):
 
                     # Group into rows of num_terms
                     term_list = list(term_cols.values())
-                    col_mins = {t: [] for t in term_list}
+                    col_mins = {t: [] for t in term_list}  # stores (rate, supplier) tuples
 
+                    # Get supplier names from the proposal modal rate table
+                    try:
+                        supplier_imgs = page.evaluate("""
+                            () => {
+                                // Try modal grid first
+                                const modalGrids = Array.from(document.querySelectorAll('.dx-widget.msc-grid'));
+                                let grid = null;
+                                for (const g of modalGrids) {
+                                    if (g.textContent.includes('Select All') ||
+                                        g.textContent.includes('12 Month')) {
+                                        grid = g;
+                                        break;
+                                    }
+                                }
+                                if (!grid) grid = document;
+                                const imgs = Array.from(grid.querySelectorAll('img'));
+                                return imgs
+                                    .map(img => img.alt || img.title || '')
+                                    .filter(s => s.length > 2 && !s.includes('logo'));
+                            }
+                        """)
+                    except Exception:
+                        supplier_imgs = []
+                    log.info(f'Supplier images found: {supplier_imgs}')
+
+                    row_idx = 0
                     for i in range(0, len(rate_values), num_terms):
                         row_vals = rate_values[i:i+num_terms]
                         if not any(v for v in row_vals if v):
+                            row_idx += 1
                             continue
+                        supplier = supplier_imgs[row_idx] if row_idx < len(supplier_imgs) else 'Unknown'
                         for j, val in enumerate(row_vals):
                             if j < len(term_list) and val:
-                                col_mins[term_list[j]].append(val)
+                                col_mins[term_list[j]].append((val, supplier))
+                        row_idx += 1
 
-                    for term, vals in col_mins.items():
-                        if vals:
-                            min_rate = min(vals)
+                    for term, candidates in col_mins.items():
+                        if candidates:
+                            min_rate, min_supplier = min(candidates, key=lambda x: x[0])
                             rates[term] = {
                                 'rate': min_rate,
-                                'supplier': 'Best Available',
+                                'supplier': min_supplier if min_supplier else 'Best Available',
                                 'display': f'${min_rate:.5f}'
                             }
                 log.info(f'Rates scraped: {rates}')
@@ -781,13 +813,39 @@ def create_and_download_proposal(page: Page, lead: dict):
         filename = f"{safe_name}_Proposal_{date_str}.pdf"
         pdf_path = os.path.join(DOWNLOAD_DIR, filename)
 
+        # Wait for review page to fully load
+        time.sleep(5)
+        try:
+            visible_btns = page.evaluate("""
+                Array.from(document.querySelectorAll('button')).filter(el => {
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0;
+                }).map(el => el.textContent.trim())
+            """)
+            log.info(f"Visible buttons on review page: {visible_btns}")
+        except Exception:
+            pass
+
+        # Wait for review page to fully load
+        time.sleep(5)
+        visible_btns = page.evaluate("""
+            Array.from(document.querySelectorAll('button')).filter(el => {
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.height > 0;
+            }).map(el => el.textContent.trim())
+        """)
+        log.info(f"Visible buttons on review page: {visible_btns}")
+
         # Try direct download first
         try:
-            with page.expect_download(timeout=30000) as dl_info:
+            with page.expect_download(timeout=45000) as dl_info:
                 page.evaluate("""
                     const btns = Array.from(document.querySelectorAll('button'));
                     const btn = btns.find(b => b.textContent.includes('Download'));
-                    if (btn) btn.click();
+                    if (btn) {
+                        btn.removeAttribute('disabled');
+                        btn.click();
+                    }
                 """)
             dl_info.value.save_as(pdf_path)
             log.info(f"PDF downloaded: {pdf_path}")
