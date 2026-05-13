@@ -1,0 +1,6 @@
+gmail_credentials.json
+gmail_token.pickle
+*.log
+msc_session.json
+cloudflare.log
+cloudflare_error.log
